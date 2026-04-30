@@ -1,0 +1,14 @@
+services:
+  relay:
+    build: .
+    container_name: voice-type-relay
+    restart: unless-stopped
+    ports:
+      - "8766:8766"
+    environment:
+      - TZ=Asia/Shanghai
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

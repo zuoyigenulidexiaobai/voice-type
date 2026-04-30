@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Voice Type</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f0f0f; color: #e0e0e0;
+            min-height: 100vh; display: flex; flex-direction: column;
+            padding: 16px; padding-bottom: env(safe-area-inset-bottom, 16px);
+        }
+        .header { text-align: center; padding: 12px 0 8px; }
+        .header h1 { font-size: 20px; font-weight: 600; color: #fff; }
+        .header .status { font-size: 12px; color: #888; margin-top: 4px; }
+        .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        .status-dot.connected { background: #4caf50; }
+        .status-dot.disconnected { background: #f44336; }
+        .status-dot.pairing { background: #ff9800; }
+
+        /* Pair Section */
+        .pair-section {
+            background: #1a1a1a; border-radius: 12px; padding: 20px;
+            margin: 12px 0; text-align: center;
+        }
+        .pair-section h2 { font-size: 16px; font-weight: 500; margin-bottom: 12px; color: #ccc; }
+        .pair-input-row {
+            display: flex; justify-content: center; gap: 8px; margin: 16px 0;
+        }
+        .pair-input-row input {
+            width: 40px; height: 48px; text-align: center; font-size: 20px;
+            font-weight: 700; text-transform: uppercase;
+            background: #2a2a2a; border: 2px solid #333; border-radius: 8px;
+            color: #fff; outline: none; caret-color: transparent;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .pair-input-row input:focus { border-color: #4caf50; background: #1e2e1e; }
+        .pair-input-row input.filled { border-color: #4caf50; background: #1a2a1a; }
+        .pair-btn {
+            background: #4caf50; color: #fff; border: none; border-radius: 8px;
+            padding: 12px 32px; font-size: 16px; font-weight: 600;
+            cursor: pointer; width: 100%; margin-top: 8px;
+        }
+        .pair-btn:disabled { background: #333; color: #666; cursor: not-allowed; }
+        .pair-error { color: #f44336; font-size: 13px; margin-top: 8px; min-height: 20px; }
+
+        /* Input Section */
+        .input-section { flex: 1; display: flex; flex-direction: column; }
+        .input-section.hidden { display: none; }
+        .input-area {
+            flex: 1; background: #1a1a1a; border-radius: 12px; padding: 12px;
+            display: flex; flex-direction: column;
+        }
+        .input-area textarea {
+            flex: 1; background: transparent; border: none; color: #e0e0e0;
+            font-size: 16px; resize: none; outline: none; min-height: 120px;
+            font-family: inherit; line-height: 1.5;
+        }
+        .input-area textarea::placeholder { color: #555; }
+        .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+        .btn-row button {
+            flex: 1; padding: 12px; border: none; border-radius: 8px;
+            font-size: 15px; font-weight: 600; cursor: pointer;
+        }
+        .btn-voice { background: #4caf50; color: #fff; }
+        .btn-voice.recording { background: #f44336; animation: pulse 1s infinite; }
+        .btn-send { background: #2196f3; color: #fff; }
+        .btn-send:disabled { background: #333; color: #666; cursor: not-allowed; }
+        .btn-clear { background: #ff5722; color: #fff; }
+        .btn-clear:disabled { background: #333; color: #666; cursor: not-allowed; }
+        .action-row {
+            display: flex; align-items: center; justify-content: flex-end;
+            gap: 6px; margin-top: 6px; font-size: 13px; color: #888;
+        }
+        .action-row label { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+        .action-row input[type="checkbox"] {
+            width: 16px; height: 16px; accent-color: #4caf50; cursor: pointer;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        .result-text {
+            margin-top: 8px; padding: 8px; background: #1a1a1a; border-radius: 8px;
+            font-size: 14px; color: #aaa; min-height: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Voice Type</h1>
+        <div class="status">
+            <span class="status-dot disconnected" id="statusDot"></span>
+            <span id="statusText">未连接</span>
+        </div>
+    </div>
+
+    <!-- Pair Section -->
+    <div class="pair-section" id="pairSection">
+        <h2>输入配对码</h2>
+        <div class="pair-input-row" id="pairInputs">
+            <input type="text" maxlength="1" data-idx="0" inputmode="text" autocomplete="off">
+            <input type="text" maxlength="1" data-idx="1" inputmode="text" autocomplete="off">
+            <input type="text" maxlength="1" data-idx="2" inputmode="text" autocomplete="off">
+            <input type="text" maxlength="1" data-idx="3" inputmode="text" autocomplete="off">
+            <input type="text" maxlength="1" data-idx="4" inputmode="text" autocomplete="off">
+            <input type="text" maxlength="1" data-idx="5" inputmode="text" autocomplete="off">
+        </div>
+        <button class="pair-btn" id="pairBtn" disabled>配对</button>
+        <div class="pair-error" id="pairError"></div>
+    </div>
+
+    <!-- Input Section (hidden until paired) -->
+    <div class="input-section hidden" id="inputSection">
+        <div class="input-area">
+            <textarea id="textInput" placeholder="输入文字或点击语音按钮..."></textarea>
+            <div class="btn-row">
+                <button class="btn-voice" id="voiceBtn">语音输入</button>
+                <button class="btn-clear" id="clearBtn" disabled>清除</button>
+                <button class="btn-send" id="sendBtn" disabled>发送</button>
+            </div>
+            <div class="action-row">
+                <label><input type="checkbox" id="enterCheck"> 发送后按回车</label>
+            </div>
+        </div>
+        <div class="result-text" id="resultText"></div>
+    </div>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        const pairInputs = document.querySelectorAll('#pairInputs input');
+        const pairBtn = $('pairBtn');
+        const pairError = $('pairError');
+        const pairSection = $('pairSection');
+        const inputSection = $('inputSection');
+        const textInput = $('textInput');
+        const voiceBtn = $('voiceBtn');
+        const sendBtn = $('sendBtn');
+        const clearBtn = $('clearBtn');
+        const resultText = $('resultText');
+        const statusDot = $('statusDot');
+        const statusText = $('statusText');
+
+        let ws = null;
+        let isLan = false;
+        let isPaired = false;
+        let recognition = null;
+        let reconnectTimer = null;
+        let reconnectDelay = 2000;
+        const MAX_RECONNECT_DELAY = 30000;
+        const STORAGE_KEY_LAN = 'voice-type-lan-code';
+        const STORAGE_KEY_RELAY = 'voice-type-relay-code';
+
+        // --- Pair Input Auto-focus (verification code style) ---
+        pairInputs.forEach((inp, i) => {
+            // Handle beforeinput for clean character filtering
+            inp.addEventListener('beforeinput', e => {
+                if (e.inputType === 'insertText' && e.data) {
+                    e.preventDefault();
+                    const chars = e.data.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    if (!chars) return;
+                    // Fill current and subsequent inputs with multi-char input
+                    for (let k = 0; k < chars.length && (i + k) < pairInputs.length; k++) {
+                        pairInputs[i + k].value = chars[k];
+                        pairInputs[i + k].classList.add('filled');
+                    }
+                    const nextEmpty = i + chars.length;
+                    if (nextEmpty < pairInputs.length) {
+                        pairInputs[nextEmpty].focus();
+                    } else {
+                        pairInputs[pairInputs.length - 1].focus();
+                    }
+                    checkPairBtn();
+                    // Auto-submit when all 6 filled
+                    if (getPairCode().length === 6) doPair();
+                }
+            });
+
+            inp.addEventListener('keydown', e => {
+                if (e.key === 'Backspace') {
+                    if (inp.value) {
+                        inp.value = '';
+                        inp.classList.remove('filled');
+                    } else if (i > 0) {
+                        pairInputs[i - 1].focus();
+                        pairInputs[i - 1].value = '';
+                        pairInputs[i - 1].classList.remove('filled');
+                    }
+                    e.preventDefault();
+                    checkPairBtn();
+                } else if (e.key === 'ArrowLeft' && i > 0) {
+                    pairInputs[i - 1].focus();
+                } else if (e.key === 'ArrowRight' && i < pairInputs.length - 1) {
+                    pairInputs[i + 1].focus();
+                }
+            });
+
+            inp.addEventListener('paste', e => {
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData('text').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                for (let j = 0; j < pairInputs.length; j++) {
+                    if (j < text.length) {
+                        pairInputs[j].value = text[j];
+                        pairInputs[j].classList.add('filled');
+                    }
+                }
+                const focusIdx = Math.min(text.length, pairInputs.length) - 1;
+                if (focusIdx >= 0) pairInputs[focusIdx].focus();
+                checkPairBtn();
+                if (getPairCode().length === 6) doPair();
+            });
+
+            // Select all on focus for easy overwrite
+            inp.addEventListener('focus', () => inp.select());
+        });
+
+        function getPairCode() {
+            return Array.from(pairInputs).map(i => i.value).join('');
+        }
+
+        function setPairCode(code) {
+            for (let i = 0; i < pairInputs.length; i++) {
+                pairInputs[i].value = code[i] || '';
+            }
+            checkPairBtn();
+        }
+
+        function checkPairBtn() {
+            pairBtn.disabled = getPairCode().length < 6;
+        }
+
+        // --- Status ---
+        function setStatus(text, type) {
+            statusText.textContent = text;
+            statusDot.className = 'status-dot ' + type;
+        }
+
+        function savePairCode(code) {
+            try { localStorage.setItem(isLan ? STORAGE_KEY_LAN : STORAGE_KEY_RELAY, code); } catch {}
+        }
+        function loadPairCode() {
+            try { return localStorage.getItem(isLan ? STORAGE_KEY_LAN : STORAGE_KEY_RELAY) || ''; } catch { return ''; }
+        }
+        function clearPairCode() {
+            try { localStorage.removeItem(isLan ? STORAGE_KEY_LAN : STORAGE_KEY_RELAY); } catch {}
+        }
+
+        function scheduleReconnect() {
+            if (reconnectTimer) return;
+            reconnectTimer = setTimeout(() => {
+                reconnectTimer = null;
+                if (isLan) connectLan(loadPairCode());
+                else connectRelay();
+            }, reconnectDelay);
+            reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
+        }
+
+        // --- WebSocket ---
+        function isLanUrl() {
+            const h = location.hostname;
+            return h === 'localhost' || h === '127.0.0.1' ||
+                   h.startsWith('192.168.') || h.startsWith('10.') ||
+                   /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+        }
+
+        function getWsUrl() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            return `${proto}//${location.host}/ws`;
+        }
+
+        function connectLan(pairCode) {
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            if (ws) { try { ws.close(); } catch {} }
+            setStatus('连接中...', 'pairing');
+            ws = new WebSocket(getWsUrl());
+            ws.onopen = () => {
+                reconnectDelay = 2000;
+                const code = pairCode || loadPairCode();
+                if (code) {
+                    setStatus('已连接，自动配对中...', 'pairing');
+                    setPairCode(code.toUpperCase());
+                    doPair(code.toUpperCase());
+                } else {
+                    setStatus('已连接，等待配对', 'pairing');
+                }
+            };
+            ws.onmessage = e => handleWsMessage(e.data);
+            ws.onclose = () => {
+                setStatus('连接断开，重连中...', 'disconnected');
+                isPaired = false;
+                ws = null;
+                scheduleReconnect();
+            };
+            ws.onerror = () => {
+                setStatus('连接失败，重连中...', 'disconnected');
+            };
+        }
+
+        function getRelayUrl() {
+            // Infer relay WebSocket URL from page URL
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            // Relay server typically runs on port 8766
+            return `${proto}//${location.hostname}:8766/relay`;
+        }
+
+        function connectRelay() {
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            if (ws) { try { ws.close(); } catch {} }
+            setStatus('连接中转服务器...', 'pairing');
+            ws = new WebSocket(getRelayUrl());
+            ws.onopen = () => {
+                reconnectDelay = 2000;
+                const savedCode = loadPairCode();
+                if (savedCode) {
+                    setStatus('已连接中转，自动配对中...', 'pairing');
+                    doPair(savedCode);
+                } else {
+                    setStatus('已连接中转，请输入配对码', 'pairing');
+                }
+            };
+            ws.onmessage = e => handleWsMessage(e.data);
+            ws.onclose = () => {
+                setStatus('连接断开，重连中...', 'disconnected');
+                isPaired = false;
+                ws = null;
+                scheduleReconnect();
+            };
+            ws.onerror = () => {
+                setStatus('连接失败，重连中...', 'disconnected');
+            };
+        }
+
+        function handleWsMessage(raw) {
+            let data;
+            try { data = JSON.parse(raw); } catch { return; }
+
+            switch (data.type) {
+                case 'paired':
+                    isPaired = true;
+                    savePairCode(getPairCode() || loadPairCode());
+                    setStatus('已配对', 'connected');
+                    showInputSection();
+                    pairError.textContent = '';
+                    break;
+                case 'ack':
+                    resultText.textContent = data.content || '已发送';
+                    textInput.value = '';
+                    sendBtn.disabled = true;
+                    break;
+                case 'error':
+                    if (!isPaired) {
+                        pairError.textContent = data.message || '配对失败';
+                        clearPairCode();
+                        showPairSection();
+                    } else {
+                        resultText.textContent = '错误: ' + (data.message || '');
+                    }
+                    break;
+                case 'pong':
+                    break;
+            }
+        }
+
+        function doPair(code) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            const pairCode = code || getPairCode();
+            if (pairCode.length < 6) return;
+            pairError.textContent = '';
+            ws.send(JSON.stringify({ type: 'pair', pair_code: pairCode, id: Date.now().toString() }));
+        }
+
+        // --- UI Toggle ---
+        function showPairSection() {
+            pairSection.style.display = '';
+            inputSection.classList.add('hidden');
+        }
+
+        function showInputSection() {
+            pairSection.style.display = 'none';
+            inputSection.classList.remove('hidden');
+        }
+
+        // --- Pair Button ---
+        pairBtn.addEventListener('click', () => doPair());
+
+        // --- Text Input ---
+        textInput.addEventListener('input', () => {
+            const hasText = !!textInput.value.trim();
+            sendBtn.disabled = !hasText;
+            clearBtn.disabled = !textInput.value;
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const text = textInput.value.trim();
+            if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+            const action = $('enterCheck').checked ? 'enter' : 'paste';
+            ws.send(JSON.stringify({ type: 'text', content: text, action: action, id: Date.now().toString() }));
+            sendBtn.disabled = true;
+        });
+
+        clearBtn.addEventListener('click', () => {
+            textInput.value = '';
+            sendBtn.disabled = true;
+            clearBtn.disabled = true;
+            textInput.focus();
+        });
+
+        // --- Voice Input ---
+        function setupRecognition() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) return null;
+            const rec = new SR();
+            rec.lang = 'zh-CN';
+            rec.continuous = false;
+            rec.interimResults = false;
+            rec.onresult = e => {
+                const text = e.results[0][0].transcript;
+                textInput.value += text;
+                sendBtn.disabled = !textInput.value.trim();
+                voiceBtn.classList.remove('recording');
+                voiceBtn.textContent = '语音输入';
+            };
+            rec.onerror = () => {
+                voiceBtn.classList.remove('recording');
+                voiceBtn.textContent = '语音输入';
+            };
+            rec.onend = () => {
+                voiceBtn.classList.remove('recording');
+                voiceBtn.textContent = '语音输入';
+            };
+            return rec;
+        }
+
+        voiceBtn.addEventListener('click', () => {
+            if (!recognition) recognition = setupRecognition();
+            if (!recognition) { alert('浏览器不支持语音识别'); return; }
+            if (voiceBtn.classList.contains('recording')) {
+                recognition.stop();
+            } else {
+                recognition.start();
+                voiceBtn.classList.add('recording');
+                voiceBtn.textContent = '停止录音';
+            }
+        });
+
+        // --- Init ---
+        function init() {
+            isLan = isLanUrl();
+            const params = new URLSearchParams(location.search);
+            const codeParam = params.get('code');
+
+            if (isLan) {
+                const code = (codeParam || loadPairCode()).toUpperCase();
+                if (code) setPairCode(code);
+                connectLan(code || null);
+            } else {
+                const savedCode = loadPairCode();
+                if (savedCode) setPairCode(savedCode);
+                connectRelay();
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

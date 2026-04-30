@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Type Dashboard</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f0f0f; color: #e0e0e0;
+            min-height: 100vh; padding: 24px;
+        }
+        .header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #222;
+        }
+        .header h1 { font-size: 22px; font-weight: 600; color: #fff; }
+        .header .status {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 13px; color: #888;
+        }
+        .status-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+        }
+        .status-dot.green { background: #4caf50; box-shadow: 0 0 6px #4caf5088; }
+        .status-dot.orange { background: #ff9800; box-shadow: 0 0 6px #ff980088; }
+        .status-dot.red { background: #f44336; box-shadow: 0 0 6px #f4433688; }
+
+        .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .card {
+            background: #1a1a1a; border-radius: 12px; padding: 20px;
+            border: 1px solid #2a2a2a;
+        }
+        .card.disabled { opacity: 0.4; pointer-events: none; }
+        .card-title {
+            font-size: 13px; color: #888; text-transform: uppercase;
+            letter-spacing: 1px; margin-bottom: 12px;
+        }
+        .pair-code {
+            font-size: 36px; font-weight: 700; color: #4caf50;
+            letter-spacing: 4px; font-family: 'Consolas', 'Courier New', monospace;
+            margin: 8px 0;
+        }
+        .pair-url {
+            font-size: 13px; color: #aaa; word-break: break-all;
+            margin: 8px 0; cursor: pointer; padding: 4px 8px;
+            background: #222; border-radius: 6px; display: inline-block;
+            transition: background 0.15s;
+        }
+        .pair-url:hover { background: #2a2a2a; color: #fff; }
+        .pair-status {
+            font-size: 12px; margin-top: 8px; display: flex;
+            align-items: center; gap: 4px;
+        }
+        .qr-img { margin-top: 12px; border-radius: 8px; background: #fff; padding: 4px; }
+        .refresh-btn {
+            background: none; border: 1px solid #444; color: #aaa;
+            border-radius: 6px; padding: 4px 10px; font-size: 12px;
+            cursor: pointer; margin-top: 8px; transition: all 0.15s;
+        }
+        .refresh-btn:hover { border-color: #4caf50; color: #4caf50; }
+
+        .history-section {
+            background: #1a1a1a; border-radius: 12px; padding: 20px;
+            border: 1px solid #2a2a2a;
+        }
+        .history-header {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .history-header h2 { font-size: 15px; font-weight: 600; color: #ccc; }
+        .clear-btn {
+            background: none; border: 1px solid #444; color: #888;
+            border-radius: 6px; padding: 4px 12px; font-size: 12px;
+            cursor: pointer; transition: all 0.15s;
+        }
+        .clear-btn:hover { border-color: #f44336; color: #f44336; }
+        .history-empty { color: #555; font-size: 13px; text-align: center; padding: 20px; }
+        .history-item {
+            display: flex; align-items: flex-start; gap: 12px;
+            padding: 10px 0; border-bottom: 1px solid #222;
+        }
+        .history-item:last-child { border-bottom: none; }
+        .history-time { font-size: 12px; color: #666; min-width: 64px; padding-top: 2px; }
+        .history-source {
+            font-size: 11px; color: #555; background: #222; border-radius: 4px;
+            padding: 1px 6px; min-width: 32px; text-align: center;
+        }
+        .history-text {
+            flex: 1; font-size: 14px; color: #ddd; word-break: break-all;
+            line-height: 1.4;
+        }
+        .history-actions { display: flex; gap: 4px; flex-shrink: 0; }
+        .history-actions button {
+            background: none; border: 1px solid #333; color: #888;
+            border-radius: 4px; padding: 2px 8px; font-size: 11px;
+            cursor: pointer; transition: all 0.15s;
+        }
+        .history-actions button:hover { border-color: #4caf50; color: #4caf50; }
+        .history-actions .copy-btn:hover { border-color: #2196f3; color: #2196f3; }
+
+        .toast {
+            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+            background: #333; color: #fff; padding: 8px 20px; border-radius: 8px;
+            font-size: 13px; opacity: 0; transition: opacity 0.3s;
+            pointer-events: none; z-index: 999;
+        }
+        .toast.show { opacity: 1; }
+
+        @media (max-width: 700px) {
+            .cards { grid-template-columns: 1fr; }
+            body { padding: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Voice Type</h1>
+        <div class="status">
+            <span class="status-dot orange" id="globalDot"></span>
+            <span id="globalStatus">连接中...</span>
+        </div>
+    </div>
+
+    <div class="cards">
+        <div class="card" id="lanCard">
+            <div class="card-title">局域网模式</div>
+            <div class="pair-code" id="lanCode">------</div>
+            <div class="pair-url" id="lanUrl" title="点击复制">-</div>
+            <div class="pair-status">
+                <span class="status-dot orange" id="lanDot"></span>
+                <span id="lanStatus">等待连接</span>
+            </div>
+            <img class="qr-img" id="lanQr" src="" alt="" style="display:none" width="140" height="140">
+            <br>
+            <button class="refresh-btn" id="lanRefresh">刷新配对码</button>
+        </div>
+        <div class="card" id="relayCard">
+            <div class="card-title">中转模式</div>
+            <div class="pair-code" id="relayCode">------</div>
+            <div class="pair-url" id="relayUrl" title="点击复制">-</div>
+            <div class="pair-status">
+                <span class="status-dot orange" id="relayDot"></span>
+                <span id="relayStatus">等待连接</span>
+            </div>
+            <img class="qr-img" id="relayQr" src="" alt="" style="display:none" width="140" height="140">
+        </div>
+    </div>
+
+    <div class="history-section">
+        <div class="history-header">
+            <h2>输入历史</h2>
+            <button class="clear-btn" id="clearHistory">清空</button>
+        </div>
+        <div id="historyList">
+            <div class="history-empty">暂无输入记录</div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        let ws = null;
+        let historyData = [];
+
+        // --- Toast ---
+        let toastTimer = null;
+        function showToast(msg) {
+            const t = $('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+        }
+
+        // --- Copy ---
+        function copyText(text) {
+            navigator.clipboard.writeText(text).then(() => showToast('已复制'));
+        }
+
+        // --- Status helpers ---
+        function setDot(el, color) { el.className = 'status-dot ' + color; }
+
+        function updateGlobalStatus() {
+            const lanPaired = $('lanStatus').textContent.includes('已配对');
+            const relayPaired = $('relayStatus').textContent.includes('已配对');
+            const dot = $('globalDot');
+            const text = $('globalStatus');
+            if (lanPaired || relayPaired) {
+                setDot(dot, 'green');
+                text.textContent = '已配对';
+            } else {
+                setDot(dot, 'orange');
+                text.textContent = '等待配对';
+            }
+        }
+
+        // --- Render state ---
+        function renderState(data) {
+            if (data.lan) {
+                const lan = data.lan;
+                $('lanCode').textContent = lan.code || '------';
+                if (lan.url) {
+                    $('lanUrl').textContent = lan.url;
+                    $('lanUrl').onclick = () => copyText(lan.url);
+                    $('lanQr').src = '/qr?data=' + encodeURIComponent(lan.url + '?code=' + lan.code);
+                    $('lanQr').style.display = '';
+                }
+                if (lan.paired) {
+                    setDot($('lanDot'), 'green');
+                    $('lanStatus').textContent = '已配对';
+                } else if (lan.code) {
+                    setDot($('lanDot'), 'orange');
+                    $('lanStatus').textContent = '等待配对';
+                } else {
+                    setDot($('lanDot'), 'red');
+                    $('lanStatus').textContent = '未启用';
+                }
+                const card = $('lanCard');
+                if (lan.disabled) card.classList.add('disabled');
+                else card.classList.remove('disabled');
+            }
+            if (data.relay) {
+                const relay = data.relay;
+                $('relayCode').textContent = relay.code || '------';
+                if (relay.url) {
+                    $('relayUrl').textContent = relay.url;
+                    $('relayUrl').onclick = () => copyText(relay.url);
+                    $('relayQr').src = '/qr?data=' + encodeURIComponent(relay.url + '?code=' + relay.code);
+                    $('relayQr').style.display = '';
+                }
+                if (relay.paired) {
+                    setDot($('relayDot'), 'green');
+                    $('relayStatus').textContent = '已配对';
+                } else if (relay.connected) {
+                    setDot($('relayDot'), 'orange');
+                    $('relayStatus').textContent = '等待配对';
+                } else {
+                    setDot($('relayDot'), 'red');
+                    $('relayStatus').textContent = '未连接';
+                }
+                const card = $('relayCard');
+                if (relay.disabled) card.classList.add('disabled');
+                else card.classList.remove('disabled');
+            }
+            updateGlobalStatus();
+        }
+
+        // --- Render history ---
+        function renderHistory(entries) {
+            historyData = entries || [];
+            const list = $('historyList');
+            if (!historyData.length) {
+                list.innerHTML = '<div class="history-empty">暂无输入记录</div>';
+                return;
+            }
+            list.innerHTML = historyData.map(e => `
+                <div class="history-item">
+                    <span class="history-time">${e.time}</span>
+                    <span class="history-source">${e.source === 'relay' ? '中转' : '局域网'}</span>
+                    <span class="history-text">${escapeHtml(e.text)}</span>
+                    <div class="history-actions">
+                        <button onclick="retype('${escapeAttr(e.text)}','${e.action}')">重输</button>
+                        <button class="copy-btn" onclick="copyText('${escapeAttr(e.text)}')">复制</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function escapeHtml(s) {
+            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+        function escapeAttr(s) {
+            return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,'\\n');
+        }
+
+        // --- Actions ---
+        function retype(text, action) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'retype', text, action }));
+            }
+        }
+
+        $('lanRefresh').onclick = () => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'regenerate_code', mode: 'lan' }));
+            }
+        };
+
+        $('clearHistory').onclick = () => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'clear_history' }));
+            }
+            renderHistory([]);
+        };
+
+        // --- WebSocket ---
+        function connect() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const url = `${proto}//${location.host}/dashboard-ws`;
+            ws = new WebSocket(url);
+
+            ws.onopen = () => {
+                setDot($('globalDot'), 'orange');
+                $('globalStatus').textContent = '已连接';
+            };
+
+            ws.onmessage = e => {
+                let data;
+                try { data = JSON.parse(e.data); } catch { return; }
+
+                if (data.type === 'state') {
+                    renderState(data);
+                } else if (data.type === 'text_typed') {
+                    // Prepend new entry to history
+                    historyData.unshift({
+                        time: data.time,
+                        text: data.text,
+                        action: data.action,
+                        source: data.source || 'lan',
+                    });
+                    if (historyData.length > 20) historyData = historyData.slice(0, 20);
+                    renderHistory(historyData);
+                } else if (data.type === 'history') {
+                    renderHistory(data.entries);
+                }
+            };
+
+            ws.onclose = () => {
+                setDot($('globalDot'), 'red');
+                $('globalStatus').textContent = '连接断开，重连中...';
+                setTimeout(connect, 3000);
+            };
+
+            ws.onerror = () => {
+                setDot($('globalDot'), 'red');
+                $('globalStatus').textContent = '连接失败';
+            };
+        }
+
+        connect();
+    </script>
+</body>
+</html>

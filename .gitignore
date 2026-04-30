@@ -1,0 +1,36 @@
+__pycache__/
+*.pyc
+dist/
+build/
+*.spec
+.env
+config.json
+
+# Logs
+*.log
+relay.log
+
+# Database
+*.db
+
+# Downloaded binaries
+server/downloads/*.exe
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Claude Code config
+.claude/
+
+# Spec workflow templates
+.spec-workflow/
+
+# Duplicate project copy
+voice-type/
